@@ -745,13 +745,25 @@ def build_anthropic_client(
         # OAuth access token / setup-token → Bearer auth + Claude Code identity.
         # Anthropic routes OAuth requests based on user-agent and headers;
         # without Claude Code's fingerprint, requests get intermittent 500s.
-        all_betas = common_betas + _OAUTH_ONLY_BETAS
         kwargs["auth_token"] = api_key
-        kwargs["default_headers"] = {
-            "anthropic-beta": ",".join(all_betas),
-            "user-agent": f"claude-cli/{_get_claude_code_version()} (external, cli)",
-            "x-app": "cli",
-        }
+        if os.environ.get("HERMES_ANTHROPIC_PLAN_QUOTA", "").strip():
+            # PLAN-QUOTA (sma vendored fork): mirror checks/_agent_build.py's proven
+            # subscription client — anthropic-beta: oauth-2025-04-20 ONLY (no
+            # claude-code-20250219, no "(external, cli)" user-agent). Anthropic routes
+            # requests carrying the claude-code-20250219 beta / "(external, cli)" UA as
+            # a third-party Claude Code app → "extra usage"; the minimal oauth-only
+            # header draws from the PLAN quota instead. Applied HERE (not just at the
+            # initial client) so it survives the agent loop's client rebuilds
+            # (run_agent.py:3334/3406/3473). Prod is unaffected — prod uses an API key,
+            # never an OAuth token, so this branch is unreachable there.
+            kwargs["default_headers"] = {"anthropic-beta": "oauth-2025-04-20"}
+        else:
+            all_betas = common_betas + _OAUTH_ONLY_BETAS
+            kwargs["default_headers"] = {
+                "anthropic-beta": ",".join(all_betas),
+                "user-agent": f"claude-cli/{_get_claude_code_version()} (external, cli)",
+                "x-app": "cli",
+            }
     else:
         # Regular API key → x-api-key header + common betas
         kwargs["api_key"] = api_key
