@@ -181,10 +181,16 @@ class ResponsesApiTransport(ProviderTransport):
                 if github_reasoning is not None:
                     kwargs["reasoning"] = github_reasoning
             else:
+                from agent.auxiliary_client import _is_gpt5_family as _model_is_reasoning
                 kwargs["reasoning"] = {"effort": reasoning_effort, "summary": "auto"}
-                kwargs["include"] = (
-                    ["reasoning.encrypted_content"] if replay_encrypted_reasoning else []
-                )
+                if _model_is_reasoning(model):
+                    kwargs["include"] = (
+                        ["reasoning.encrypted_content"] if replay_encrypted_reasoning else []
+                    )
+                else:
+                    # Non-reasoning models (e.g. gpt-4o) on the openai-api overlay
+                    # reject reasoning.encrypted_content with HTTP 400; omit it.
+                    kwargs["include"] = []
         elif not is_github_responses and not is_xai_responses:
             kwargs["include"] = []
 

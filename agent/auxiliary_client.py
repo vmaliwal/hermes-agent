@@ -202,6 +202,21 @@ def _is_arcee_trinity_thinking(model: Optional[str]) -> bool:
     return bare == "trinity-large-thinking"
 
 
+def _is_gpt5_family(model: Optional[str]) -> bool:
+    """True for the gpt-5.x reasoning family (gpt-5, gpt-5.5, gpt-5.5-pro, etc.).
+
+    These models reject a caller-supplied temperature parameter (HTTP 400 from
+    the Responses API) because they manage sampling parameters internally as
+    reasoning models.  Returns False for gpt-4o and all other models.
+    """
+    bare = (model or "").strip().lower().rsplit("/", 1)[-1]
+    # Match "gpt-5", "gpt-5.5", "gpt-5.5-mini", "gpt-5.5-pro", "gpt-5-turbo",
+    # etc. — anything that starts with "gpt-5" followed by end-of-string, ".",
+    # or "-".
+    import re as _re
+    return bool(_re.match(r"^gpt-5([.\-]|$)", bare))
+
+
 def _fixed_temperature_for_model(
     model: Optional[str],
     base_url: Optional[str] = None,
@@ -211,13 +226,17 @@ def _fixed_temperature_for_model(
     Returns:
         ``OMIT_TEMPERATURE`` — caller must remove the ``temperature`` key so the
             provider chooses its own default.  Used for all Kimi / Moonshot
-            models whose gateway selects temperature server-side.
+            models whose gateway selects temperature server-side, and for the
+            gpt-5.x reasoning family which rejects caller-supplied temperature.
         ``float`` — a specific value the caller must use (reserved for future
             models with fixed-temperature contracts).
         ``None`` — no override; caller should use its own default.
     """
     if _is_kimi_model(model):
         logger.debug("Omitting temperature for Kimi model %r (server-managed)", model)
+        return OMIT_TEMPERATURE
+    if _is_gpt5_family(model):
+        logger.debug("Omitting temperature for gpt-5.x model %r (reasoning model)", model)
         return OMIT_TEMPERATURE
     if _is_arcee_trinity_thinking(model):
         return 0.5
