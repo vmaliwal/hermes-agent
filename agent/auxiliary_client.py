@@ -217,11 +217,15 @@ def _is_reasoning_model(model: Optional[str]) -> bool:
     """
     bare = (model or "").strip().lower().rsplit("/", 1)[-1]
     # gpt-5.x: "gpt-5", "gpt-5.5", "gpt-5.5-mini", "gpt-5-turbo", etc.
-    if re.match(r"^gpt-5([.\-]|$)", bare):
+    # Equivalent to re.match(r"^gpt-5([.\-]|$)", bare) but avoids a module
+    # import dependency in isolated exec environments (the module-level `re`
+    # import above is used elsewhere in this file).
+    if bare.startswith("gpt-5") and (len(bare) == 5 or bare[5] in (".", "-")):
         return True
     # o-series: "o1", "o1-mini", "o3", "o3-mini", "o4-mini", etc.
-    # Match bare ids like "o1", "o3-mini", "o4-mini" but not "openai-xyz".
-    if re.match(r"^o\d", bare):
+    # Bare id starts with "o" followed by a digit; excludes "openai-xyz".
+    # Equivalent to re.match(r"^o\d", bare).
+    if len(bare) >= 2 and bare[0] == "o" and bare[1].isdigit():
         return True
     return False
 
