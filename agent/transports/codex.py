@@ -181,9 +181,9 @@ class ResponsesApiTransport(ProviderTransport):
                 if github_reasoning is not None:
                     kwargs["reasoning"] = github_reasoning
             else:
-                from agent.auxiliary_client import _is_gpt5_family as _model_is_reasoning
+                from agent.auxiliary_client import _is_reasoning_model
                 kwargs["reasoning"] = {"effort": reasoning_effort, "summary": "auto"}
-                if _model_is_reasoning(model):
+                if _is_reasoning_model(model):
                     kwargs["include"] = (
                         ["reasoning.encrypted_content"] if replay_encrypted_reasoning else []
                     )

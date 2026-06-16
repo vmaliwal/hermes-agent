@@ -43,6 +43,7 @@ Payment / credit exhaustion fallback:
 import json
 import logging
 import os
+import re
 import threading
 import time
 from pathlib import Path  # noqa: F401 — used by test mocks
@@ -202,19 +203,27 @@ def _is_arcee_trinity_thinking(model: Optional[str]) -> bool:
     return bare == "trinity-large-thinking"
 
 
-def _is_gpt5_family(model: Optional[str]) -> bool:
-    """True for the gpt-5.x reasoning family (gpt-5, gpt-5.5, gpt-5.5-pro, etc.).
+def _is_reasoning_model(model: Optional[str]) -> bool:
+    """True for OpenAI models that manage reasoning internally (no caller temperature).
 
-    These models reject a caller-supplied temperature parameter (HTTP 400 from
-    the Responses API) because they manage sampling parameters internally as
-    reasoning models.  Returns False for gpt-4o and all other models.
+    Covers two families:
+    * gpt-5.x — ``gpt-5``, ``gpt-5.5``, ``gpt-5.5-mini``, ``gpt-5.5-pro``, etc.
+      These reject a caller-supplied temperature on the Responses API (HTTP 400).
+    * o-series — ``o1``, ``o1-mini``, ``o3``, ``o3-mini``, ``o4-mini``, etc.
+      These also reject caller temperature and require ``reasoning.encrypted_content``
+      for cross-turn coherence on the openai-api overlay.
+
+    Returns False for ``gpt-4o`` and all non-reasoning models.
     """
     bare = (model or "").strip().lower().rsplit("/", 1)[-1]
-    # Match "gpt-5", "gpt-5.5", "gpt-5.5-mini", "gpt-5.5-pro", "gpt-5-turbo",
-    # etc. — anything that starts with "gpt-5" followed by end-of-string, ".",
-    # or "-".
-    import re as _re
-    return bool(_re.match(r"^gpt-5([.\-]|$)", bare))
+    # gpt-5.x: "gpt-5", "gpt-5.5", "gpt-5.5-mini", "gpt-5-turbo", etc.
+    if re.match(r"^gpt-5([.\-]|$)", bare):
+        return True
+    # o-series: "o1", "o1-mini", "o3", "o3-mini", "o4-mini", etc.
+    # Match bare ids like "o1", "o3-mini", "o4-mini" but not "openai-xyz".
+    if re.match(r"^o\d", bare):
+        return True
+    return False
 
 
 def _fixed_temperature_for_model(
@@ -235,8 +244,8 @@ def _fixed_temperature_for_model(
     if _is_kimi_model(model):
         logger.debug("Omitting temperature for Kimi model %r (server-managed)", model)
         return OMIT_TEMPERATURE
-    if _is_gpt5_family(model):
-        logger.debug("Omitting temperature for gpt-5.x model %r (reasoning model)", model)
+    if _is_reasoning_model(model):
+        logger.debug("Omitting temperature for reasoning model %r (gpt-5.x / o-series)", model)
         return OMIT_TEMPERATURE
     if _is_arcee_trinity_thinking(model):
         return 0.5
